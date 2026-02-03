@@ -1,0 +1,7 @@
+{
+  "name": "Scrappy - Chaos-Ready Earning Engine",
+  "description": "A survival-focused task management system for multi-project builders with unstable income. It adapts to your energy, ignores shame, and focuses on one thing: getting you paid today.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}
