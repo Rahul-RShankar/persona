@@ -9,7 +9,8 @@ export async function generateMoneyMission(
   timeframe: Timeframe,
   preference: WorkPreference,
   difficultyAdj: 'low' | 'normal' | 'high' = 'normal',
-  identityState: 'SURVIVAL' | 'STABILIZE' | 'SCALE' = 'SURVIVAL'
+  identityState: 'SURVIVAL' | 'STABILIZE' | 'SCALE' = 'SURVIVAL',
+  behaviorSignals: string[] = []
 ) {
   // Logic to select Path based on identityState and difficulty
   let path: 'A' | 'B' | 'C' | 'D' = 'A';
@@ -29,6 +30,7 @@ export async function generateMoneyMission(
   - Prefer: ${preference}
   - State: ${identityState}
   - Energy: ${difficultyAdj === 'low' ? 'FATIGUED' : 'Standard'}.
+  - Behavior signals: ${behaviorSignals.length > 0 ? behaviorSignals.join(' ') : 'None yet.'}
 
   Path Definitions:
   - Path A (Fast Cash - No Skill): Reselling, arbitrage, micro-tasks.
@@ -40,8 +42,9 @@ export async function generateMoneyMission(
   1. No theory. No courses. 
   2. Steps must be actionable within 30-90 minutes.
   3. The finish line must result in a request for payment or a lead.
+  4. Include a daily target, a clear "done when" finish line, a simple script, and where to post.
   
-  Format: JSON with title, path (must be "${path}"), and steps array.`;
+  Format: JSON with title, path (must be "${path}"), steps array, scripts array, channels array, dailyTarget string, doneWhen string, estimatedEffortMinutes number.`;
 
   const response = await ai.models.generateContent({
     model: "gemini-3-flash-preview",
@@ -53,12 +56,23 @@ export async function generateMoneyMission(
         properties: {
           title: { type: Type.STRING },
           path: { type: Type.STRING },
+          scripts: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING }
+          },
+          channels: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING }
+          },
+          dailyTarget: { type: Type.STRING },
+          doneWhen: { type: Type.STRING },
+          estimatedEffortMinutes: { type: Type.NUMBER },
           steps: {
             type: Type.ARRAY,
             items: { type: Type.STRING }
           }
         },
-        required: ["title", "path", "steps"]
+        required: ["title", "path", "steps", "scripts", "channels", "dailyTarget", "doneWhen", "estimatedEffortMinutes"]
       }
     }
   });

@@ -5,7 +5,7 @@ import { Mission } from '../types.ts';
 interface Props {
   mission: Mission | null;
   isLoading: boolean;
-  onComplete: (amount: number, stress: number, energy: number, method: string) => void;
+  onComplete: (amount: number, stress: number, energy: number, method: string, timeTakenMinutes: number) => void;
   onSkip: () => void;
   isRecalibrating?: boolean;
   streak: number;
@@ -17,6 +17,7 @@ const Dashboard: React.FC<Props> = ({ mission, isLoading, onComplete, onSkip, is
   const [amount, setAmount] = useState('');
   const [stress, setStress] = useState(3);
   const [energy, setEnergy] = useState(3);
+  const [timeTaken, setTimeTaken] = useState(45);
 
   if (isLoading) {
     return (
@@ -80,8 +81,20 @@ const Dashboard: React.FC<Props> = ({ mission, isLoading, onComplete, onSkip, is
               ))}
             </div>
           </div>
+          <div>
+            <label className="text-[10px] font-bold uppercase tracking-widest block mb-1">Time Taken (minutes)</label>
+            <input
+              type="number"
+              min={15}
+              max={240}
+              value={timeTaken}
+              onChange={(e) => setTimeTaken(Number(e.target.value))}
+              className="w-full bg-zinc-200 border-none rounded-xl p-4 font-bold text-xl outline-none"
+              placeholder="45"
+            />
+          </div>
           <button
-            onClick={() => onComplete(Number(amount) || 0, stress, energy, mission.title)}
+            onClick={() => onComplete(Number(amount) || 0, stress, energy, mission.title, timeTaken)}
             className="w-full bg-zinc-950 text-zinc-100 font-black py-4 rounded-2xl uppercase tracking-tighter mt-4"
           >
             Finish & Archive
@@ -121,9 +134,9 @@ const Dashboard: React.FC<Props> = ({ mission, isLoading, onComplete, onSkip, is
         <div className="mb-6">
           <div className="flex justify-between items-start">
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] bg-zinc-950 text-zinc-100 px-3 py-1 rounded-full w-fit">Money Mission</span>
-              <span className="text-[10px] font-bold text-zinc-400 ml-1">PATH {mission.path}</span>
-            </div>
+            <span className="text-[10px] font-black uppercase tracking-[0.2em] bg-zinc-950 text-zinc-100 px-3 py-1 rounded-full w-fit">Today's Money Mission</span>
+            <span className="text-[10px] font-bold text-zinc-400 ml-1">PATH {mission.path}</span>
+          </div>
             {mission.difficultyAdj === 'low' && (
               <span className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-600 bg-amber-100 px-2 py-1 rounded-full animate-pulse">Low Energy Mode</span>
             )}
@@ -139,6 +152,49 @@ const Dashboard: React.FC<Props> = ({ mission, isLoading, onComplete, onSkip, is
             </li>
           ))}
         </ul>
+
+        <div className="grid grid-cols-2 gap-3 mb-6 text-[10px] uppercase tracking-widest text-zinc-500 font-bold">
+          <div className="bg-zinc-200/80 rounded-2xl p-3">
+            Estimated Effort
+            <p className="text-zinc-900 text-sm font-black mt-1">{mission.estimatedEffortMinutes} min</p>
+          </div>
+          <div className="bg-zinc-200/80 rounded-2xl p-3">
+            Daily Target
+            <p className="text-zinc-900 text-sm font-black mt-1">{mission.dailyTarget || '1 mission'}</p>
+          </div>
+        </div>
+
+        <div className="bg-zinc-200/70 rounded-2xl p-4 mb-6">
+          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-2">Done When</p>
+          <p className="text-zinc-900 text-sm font-bold">{mission.doneWhen || 'You get a reply, lead, or payment signal.'}</p>
+        </div>
+
+        {(mission.scripts.length > 0 || mission.channels.length > 0) && (
+          <div className="grid grid-cols-1 gap-4 mb-6">
+            {mission.scripts.length > 0 && (
+              <div className="bg-zinc-950 text-zinc-100 rounded-2xl p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 mb-2">Script</p>
+                <ul className="space-y-2 text-sm text-zinc-200">
+                  {mission.scripts.map((script, i) => (
+                    <li key={i} className="leading-relaxed">“{script}”</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {mission.channels.length > 0 && (
+              <div className="bg-zinc-900/80 rounded-2xl p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 mb-2">Where to Post</p>
+                <div className="flex flex-wrap gap-2">
+                  {mission.channels.map(channel => (
+                    <span key={channel} className="text-[10px] font-bold uppercase tracking-widest bg-zinc-800 text-zinc-300 px-3 py-1 rounded-full">
+                      {channel}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex gap-3">
           <button
