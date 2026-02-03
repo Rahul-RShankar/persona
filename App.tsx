@@ -16,9 +16,19 @@ import Dashboard from './components/Dashboard.tsx';
 import ProjectList from './components/ProjectList.tsx';
 import Insights from './components/Insights.tsx';
 import Celebration from './components/Celebration.tsx';
+import Landing from './components/Landing.tsx';
 import { generateMoneyMission } from './services/geminiService.ts';
 
+const preferenceCounts = () => ({
+  [WorkPreference.PEOPLE]: 0,
+  [WorkPreference.WRITING]: 0,
+  [WorkPreference.TECH]: 0,
+  [WorkPreference.PHYSICAL]: 0,
+  [WorkPreference.REPETITIVE]: 0
+});
+
 const initialState: UserState = {
+  hasStarted: false,
   hasOnboarded: false,
   incomeGoal: 0,
   timeframe: Timeframe.TODAY,
@@ -34,6 +44,8 @@ const initialState: UserState = {
     lastActivityTimestamp: Date.now(),
     streak: 0,
     identityState: 'SURVIVAL',
+    completesByPreference: preferenceCounts(),
+    skipsByPreference: preferenceCounts(),
   }
 };
 
@@ -41,6 +53,29 @@ const App: React.FC = () => {
   const [state, setState] = useState<UserState>(() => {
     const saved = localStorage.getItem(APP_STORAGE_KEY);
     const parsed = saved ? JSON.parse(saved) : initialState;
+
+    if (typeof parsed.hasStarted !== 'boolean') {
+      parsed.hasStarted = false;
+    }
+
+    if (!parsed.behaviorStats?.completesByPreference) {
+      parsed.behaviorStats = {
+        ...parsed.behaviorStats,
+        completesByPreference: preferenceCounts(),
+        skipsByPreference: preferenceCounts()
+      };
+    }
+
+    if (parsed.currentMission) {
+      parsed.currentMission = {
+        ...parsed.currentMission,
+        scripts: parsed.currentMission.scripts ?? [],
+        channels: parsed.currentMission.channels ?? [],
+        dailyTarget: parsed.currentMission.dailyTarget ?? '',
+        doneWhen: parsed.currentMission.doneWhen ?? '',
+        estimatedEffortMinutes: parsed.currentMission.estimatedEffortMinutes ?? 60
+      };
+    }
 
     // Check for 3 days inactivity
     const lastActive = parsed.behaviorStats?.lastActivityTimestamp || Date.now();
@@ -67,13 +102,45 @@ const App: React.FC = () => {
     return () => clearTimeout(handler);
   }, [state]);
 
+  const buildBehaviorSignals = () => {
+    const signals: string[] = [];
+    const { completesByPreference, skipsByPreference, peakActivityHours } = state.behaviorStats;
+    const avoidsOutreach = skipsByPreference[WorkPreference.PEOPLE] > completesByPreference[WorkPreference.PEOPLE] + 1;
+
+    if (avoidsOutreach) {
+      signals.push('Avoids outreach or people-heavy tasks.');
+    }
+
+    const nightHours = peakActivityHours.filter(hour => hour >= 20 || hour <= 5).length;
+    if (nightHours >= 3) {
+      signals.push('Prefers night bursts.');
+    }
+
+    const recentHistory = state.earningHistory.slice(-5);
+    if (recentHistory.length >= 3) {
+      const avgTime = recentHistory.reduce((sum, item) => sum + item.timeTakenMinutes, 0) / recentHistory.length;
+      if (avgTime <= 45) {
+        signals.push('Finishes fast; prefers short sprints.');
+      } else if (avgTime >= 90) {
+        signals.push('Overplans; needs tighter finish lines.');
+      }
+    }
+
+    return signals;
+  };
+
   const handleOnboarding = async (goal: number, time: Timeframe, pref: WorkPreference) => {
     setLoadingMission(true);
     try {
-      const missionData = await generateMoneyMission(goal, time, pref);
+      const missionData = await generateMoneyMission(goal, time, pref, 'normal', 'SURVIVAL', buildBehaviorSignals());
       const newMission: Mission = {
         id: crypto.randomUUID(),
         ...missionData,
+        scripts: missionData.scripts ?? [],
+        channels: missionData.channels ?? [],
+        dailyTarget: missionData.dailyTarget ?? '',
+        doneWhen: missionData.doneWhen ?? '',
+        estimatedEffortMinutes: missionData.estimatedEffortMinutes ?? 60,
         targetEarnings: goal,
         timeframe: time,
         preference: pref,
@@ -85,6 +152,7 @@ const App: React.FC = () => {
 
       setState(prev => ({
         ...prev,
+        hasStarted: true,
         hasOnboarded: true,
         incomeGoal: goal,
         timeframe: time,
@@ -99,6 +167,7 @@ const App: React.FC = () => {
       console.error("Mission generation failed", error);
       setState(prev => ({
         ...prev,
+        hasStarted: true,
         hasOnboarded: true,
         incomeGoal: goal,
         timeframe: time,
@@ -107,6 +176,11 @@ const App: React.FC = () => {
           id: 'fallback',
           title: 'Direct Outreach',
           steps: ['Identify 3 people who need help with ' + pref, 'Send them a value-first DM', 'Follow up in 2 hours'],
+          scripts: ['Hey — saw you might need help with [X]. I can deliver [Y] today. Want me to share a quick outline?'],
+          channels: ['WhatsApp', 'Instagram DMs', 'LinkedIn'],
+          dailyTarget: 'Send 3 outreach messages and get 1 reply.',
+          doneWhen: 'You receive 1 positive reply or a request for a quote.',
+          estimatedEffortMinutes: 45,
           targetEarnings: goal,
           timeframe: time,
           preference: pref,
@@ -120,14 +194,14 @@ const App: React.FC = () => {
     }
   };
 
-  const handleCompleteMission = (earnedAmount: number, stress: number, energy: number, method: string) => {
+  const handleCompleteMission = (earnedAmount: number, stress: number, energy: number, method: string, timeTakenMinutes: number) => {
     if (!state.currentMission) return;
 
     const newLog: EarningLog = {
       id: crypto.randomUUID(),
       amount: earnedAmount,
       method: method || state.currentMission.title,
-      timeTakenMinutes: 60,
+      timeTakenMinutes,
       stressLevel: stress,
       energyLevel: energy,
       timestamp: Date.now()
@@ -166,7 +240,11 @@ const App: React.FC = () => {
           streak: newStreak,
           identityState: newIdentity,
           lastActivityTimestamp: Date.now(),
-          peakActivityHours: [...new Set([...prev.behaviorStats.peakActivityHours, currentHour])]
+          peakActivityHours: [...new Set([...prev.behaviorStats.peakActivityHours, currentHour])],
+          completesByPreference: {
+            ...prev.behaviorStats.completesByPreference,
+            [state.currentMission.preference]: prev.behaviorStats.completesByPreference[state.currentMission.preference] + 1
+          }
         },
         currentMission: null
       };
@@ -177,6 +255,7 @@ const App: React.FC = () => {
     setLoadingMission(true);
     const skipsInRow = state.behaviorStats.missionsSkipped + 1;
     const diffAdj = skipsInRow > 2 ? 'low' : 'normal';
+    const skippedPreference = state.currentMission?.preference ?? state.preference;
 
     try {
       const missionData = await generateMoneyMission(
@@ -184,11 +263,17 @@ const App: React.FC = () => {
         state.timeframe,
         state.preference,
         diffAdj,
-        state.behaviorStats.identityState
+        state.behaviorStats.identityState,
+        buildBehaviorSignals()
       );
       const newMission: Mission = {
         id: crypto.randomUUID(),
         ...missionData,
+        scripts: missionData.scripts ?? [],
+        channels: missionData.channels ?? [],
+        dailyTarget: missionData.dailyTarget ?? '',
+        doneWhen: missionData.doneWhen ?? '',
+        estimatedEffortMinutes: missionData.estimatedEffortMinutes ?? 60,
         targetEarnings: state.incomeGoal,
         timeframe: state.timeframe,
         preference: state.preference,
@@ -204,7 +289,11 @@ const App: React.FC = () => {
           ...prev.behaviorStats,
           missionsSkipped: skipsInRow,
           streak: 0, // Reset streak on skip
-          lastActivityTimestamp: Date.now()
+          lastActivityTimestamp: Date.now(),
+          skipsByPreference: {
+            ...prev.behaviorStats.skipsByPreference,
+            [skippedPreference]: prev.behaviorStats.skipsByPreference[skippedPreference] + 1
+          }
         },
         currentMission: newMission
       }));
@@ -231,6 +320,14 @@ const App: React.FC = () => {
       projects: prev.projects.map(p => p.id === id ? { ...p, status, note } : p)
     }));
   };
+
+  if (!state.hasStarted) {
+    return (
+      <Landing
+        onStart={() => setState(prev => ({ ...prev, hasStarted: true }))}
+      />
+    );
+  }
 
   if (!state.hasOnboarded) {
     return <Onboarding onComplete={handleOnboarding} isLoading={loadingMission} />;

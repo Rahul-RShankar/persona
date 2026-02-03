@@ -45,6 +45,11 @@ export interface Mission {
   id: string;
   title: string;
   steps: string[];
+  scripts: string[];
+  channels: string[];
+  dailyTarget: string;
+  doneWhen: string;
+  estimatedEffortMinutes: number;
   targetEarnings: number;
   timeframe: Timeframe;
   preference: WorkPreference;
@@ -66,6 +71,7 @@ export interface EarningLog {
 }
 
 export interface UserState {
+  hasStarted: boolean;
   hasOnboarded: boolean;
   incomeGoal: number;
   timeframe: Timeframe;
@@ -81,5 +87,7 @@ export interface UserState {
     lastActivityTimestamp: number;
     streak: number;
     identityState: 'SURVIVAL' | 'STABILIZE' | 'SCALE';
+    completesByPreference: Record<WorkPreference, number>;
+    skipsByPreference: Record<WorkPreference, number>;
   };
 }
